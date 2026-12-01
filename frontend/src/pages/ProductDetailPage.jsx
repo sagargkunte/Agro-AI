@@ -86,9 +86,9 @@ export default function ProductDetailPage() {
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left: Images, Specs & Map */}
-        <div className="space-y-5">
+        <div className="lg:col-span-5 space-y-5">
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-agri-100 dark:border-slate-800 overflow-hidden shadow-sm">
             <div className="h-72 bg-agri-100 flex items-center justify-center">
               {product.images?.[0] ? (
@@ -197,8 +197,8 @@ export default function ProductDetailPage() {
           )}
         </div>
 
-        {/* Right: Live Bidding Panel */}
-        <div>
+        {/* Right: Live Bidding Terminal */}
+        <div className="lg:col-span-7">
           <LiveBiddingPanel product={product} onProductStatusChange={loadProduct} />
         </div>
       </div>

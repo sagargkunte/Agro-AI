@@ -28,6 +28,7 @@ async def connect_to_mongodb():
     from app.models.reward_rule import RewardRule
     from app.models.report import Report
     from app.models.equipment import Equipment
+    from app.models.equipment_order import EquipmentOrder
     from app.models.chat import ChatMessage
     from app.models.notification import Notification
     from app.models.market_price import MarketPrice
@@ -47,6 +48,7 @@ async def connect_to_mongodb():
             RewardRule,
             Report,
             Equipment,
+            EquipmentOrder,
             ChatMessage,
             Notification,
             MarketPrice,

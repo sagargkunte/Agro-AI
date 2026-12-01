@@ -10,6 +10,7 @@ import {
   X,
   Trash2,
   ExternalLink,
+  TrendingUp,
 } from 'lucide-react';
 import SidebarLayout from '../components/common/SidebarLayout';
 import CreateListingModal from '../components/farmer/CreateListingModal';
@@ -53,7 +54,6 @@ export default function FarmerDashboard() {
     loadData();
   }, [loadData]);
 
-  // Real-time refresh when a new bid or transaction arrives
   useEffect(() => {
     const unsubNotif = subscribe('notification', (payload) => {
       const nType = payload?.notification?.type;
@@ -62,9 +62,11 @@ export default function FarmerDashboard() {
       }
     });
     const unsubTx = subscribe('transaction_completed', () => loadData());
+    const unsubListing = subscribe('listing_updated', () => loadData());
     return () => {
       unsubNotif();
       unsubTx();
+      unsubListing();
     };
   }, [subscribe, loadData]);
 
@@ -90,201 +92,224 @@ export default function FarmerDashboard() {
   };
 
   const handleDeleteListing = async (id) => {
-    if (!window.confirm('Remove this crop listing?')) return;
+    if (!window.confirm('Delete this listing?')) return;
     try {
       await productService.remove(id);
       toast.success('Listing removed.');
-      setListings((prev) => prev.filter((p) => p.id !== id));
+      loadData();
     } catch (err) {
       toast.error(err.response?.data?.detail || 'Cannot remove listing.');
     }
   };
 
-  const activeCount = listings.filter((l) =>
-    ['active', 'bidding'].includes(l.status)
-  ).length;
   const pendingBids = bids.filter((b) => b.status === 'pending');
+  const activeListings = listings.filter((l) => ['active', 'bidding'].includes(l.status));
+  const bestBidAmount = pendingBids.reduce((max, b) => Math.max(max, b.amount || 0), 0);
 
   return (
     <SidebarLayout>
       <div className="space-y-6">
-        {/* Top bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-              {t('farmer.title')}
+            <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
+              {t('dashboard.farmer_title')}
             </h1>
-            <p className="text-sm text-slate-500">
-              Real-time crop listings, live buyer bids, and loyalty rewards
+            <p className="text-xs text-slate-500 mt-0.5">
+              Free farmer trading desk — manage crop listings, compare live bids, and track loyalty rewards.
             </p>
           </div>
-          <button
-            onClick={() => setModalOpen(true)}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-white font-semibold agri-gradient shadow hover:opacity-95 transition"
-          >
-            <Plus className="w-5 h-5" />
-            {t('farmer.create_listing')}
-          </button>
+          <div className="flex items-center gap-2">
+            <Link
+              to="/market-intelligence"
+              className="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <TrendingUp className="w-4 h-4 text-emerald-600" /> Market Rates
+            </Link>
+            <button
+              onClick={() => setModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-xs font-bold agri-gradient shadow-sm hover:opacity-95"
+            >
+              <Plus className="w-4 h-4" />
+              {t('dashboard.new_listing')}
+            </button>
+          </div>
         </div>
 
-        {/* Stat Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-agri-100 dark:border-slate-800 shadow-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-slate-500">Active Crop Listings</span>
-              <Sprout className="w-5 h-5 text-agri-600" />
-            </div>
-            <div className="text-3xl font-bold mt-2">{activeCount}</div>
+        {/* KPI Cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="terminal-card p-4">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
+              Active Listings
+            </span>
+            <span className="text-2xl font-extrabold terminal-metric text-slate-900 dark:text-white mt-1 block">
+              {activeListings.length}
+            </span>
           </div>
-          <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-agri-100 dark:border-slate-800 shadow-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-slate-500">Open Buyer Bids</span>
-              <Gavel className="w-5 h-5 text-amber-600" />
-            </div>
-            <div className="text-3xl font-bold mt-2">{pendingBids.length}</div>
+          <div className="terminal-card p-4">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
+              Pending Live Bids
+            </span>
+            <span className="text-2xl font-extrabold terminal-metric text-emerald-600 mt-1 block">
+              {pendingBids.length}
+            </span>
           </div>
-          <Link
-            to="/rewards"
-            className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-agri-100 dark:border-slate-800 shadow-sm hover:border-agri-400 transition"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-slate-500">Reward Points</span>
-              <Award className="w-5 h-5 text-agri-600" />
-            </div>
-            <div className="text-3xl font-bold mt-2">
-              {rewards?.total_points ?? 0}{' '}
-              <span className="text-sm font-semibold text-agri-600">
-                ({rewards?.current_level || 'Bronze'})
+          <div className="terminal-card p-4">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
+              Top Pending Offer
+            </span>
+            <span className="text-2xl font-extrabold terminal-metric text-slate-900 dark:text-white mt-1 block">
+              ₹{bestBidAmount.toLocaleString()}
+            </span>
+          </div>
+          <div className="terminal-card p-4">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+              <Award className="w-3.5 h-3.5 text-amber-500" /> Reward Points
+            </span>
+            <div className="flex items-baseline gap-2 mt-1">
+              <span className="text-2xl font-extrabold terminal-metric text-amber-600">
+                {rewards?.total_points ?? 0}
+              </span>
+              <span className="text-xs font-bold text-slate-500">
+                {rewards?.current_level ?? 'Bronze'}
               </span>
             </div>
-          </Link>
+          </div>
         </div>
 
-        {/* Incoming Live Bids */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-agri-100 dark:border-slate-800 p-6 shadow-sm">
-          <h2 className="text-lg font-bold mb-4">{t('farmer.incoming_bids')}</h2>
+        {/* Incoming Bids */}
+        <div className="terminal-card p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-2">
+              <Gavel className="w-4 h-4 text-emerald-600" />
+              Live Incoming Bids ({bids.length})
+            </h2>
+          </div>
+
           {loading ? (
-            <p className="text-sm text-slate-500">{t('common.loading')}</p>
+            <p className="text-sm text-slate-500">Loading bids...</p>
           ) : bids.length === 0 ? (
-            <p className="text-sm text-slate-500">{t('farmer.no_bids')}</p>
+            <p className="text-sm text-slate-500">
+              No bids received yet. Share or list crops to start receiving competitive buyer offers.
+            </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="text-xs uppercase text-slate-500 border-b border-slate-100 dark:border-slate-800">
-                  <tr>
-                    <th className="py-2.5 pr-4">Crop</th>
-                    <th className="py-2.5 pr-4">Buyer</th>
-                    <th className="py-2.5 pr-4">Bid Amount</th>
-                    <th className="py-2.5 pr-4">Status</th>
-                    <th className="py-2.5">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {bids.map((b) => (
-                    <tr key={b.id}>
-                      <td className="py-3 pr-4 font-semibold">
-                        <Link
-                          to={`/marketplace/${b.product_id}`}
-                          className="text-agri-700 hover:underline"
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {bids.map((b) => (
+                <div
+                  key={b.id}
+                  className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-sm">{b.crop_name}</span>
+                      <span className="text-xs text-slate-500">by {b.buyer_name}</span>
+                      <span
+                        className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${
+                          b.status === 'accepted'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : b.status === 'pending'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {b.status}
+                      </span>
+                    </div>
+                    {b.message && (
+                      <p className="text-xs text-slate-500 mt-0.5">{b.message}</p>
+                    )}
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      {new Date(b.created_at).toLocaleString()}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-base font-extrabold terminal-metric text-emerald-700 dark:text-emerald-400 mr-2">
+                      ₹{b.amount.toLocaleString()}
+                    </span>
+                    <Link
+                      to={`/marketplace/${b.product_id}`}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
+                    >
+                      Terminal
+                    </Link>
+                    {b.status === 'pending' && (
+                      <>
+                        <button
+                          onClick={() => handleAcceptBid(b.id)}
+                          className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
+                          title="Accept Bid"
                         >
-                          {b.crop_name || 'Crop'}
-                        </Link>
-                      </td>
-                      <td className="py-3 pr-4">{b.buyer_name}</td>
-                      <td className="py-3 pr-4 font-bold text-agri-700">
-                        ₹{b.amount.toLocaleString()}
-                      </td>
-                      <td className="py-3 pr-4">
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold capitalize bg-slate-100 dark:bg-slate-800">
-                          {b.status}
-                        </span>
-                      </td>
-                      <td className="py-3 flex items-center gap-2">
-                        {b.status === 'pending' && b.product_status !== 'sold' && (
-                          <>
-                            <button
-                              onClick={() => handleAcceptBid(b.id)}
-                              className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-agri-600 text-white text-xs font-semibold hover:bg-agri-700"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                              {t('farmer.accept_bid')}
-                            </button>
-                            <button
-                              onClick={() => handleRejectBid(b.id)}
-                              className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                              {t('farmer.reject_bid')}
-                            </button>
-                          </>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                          <Check className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleRejectBid(b.id)}
+                          className="p-1.5 rounded-lg bg-red-100 text-red-700 hover:bg-red-200"
+                          title="Reject Bid"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>
 
-        {/* My Listings */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-agri-100 dark:border-slate-800 p-6 shadow-sm">
-          <h2 className="text-lg font-bold mb-4">{t('farmer.my_listings')}</h2>
-          {loading ? (
-            <p className="text-sm text-slate-500">{t('common.loading')}</p>
-          ) : listings.length === 0 ? (
-            <p className="text-sm text-slate-500">{t('farmer.no_listings')}</p>
+        {/* My Crop Listings */}
+        <div className="terminal-card p-5 space-y-4">
+          <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-2">
+            <Sprout className="w-4 h-4 text-emerald-600" />
+            My Crop Listings ({listings.length})
+          </h2>
+          {listings.length === 0 ? (
+            <p className="text-sm text-slate-500">No crop listings yet.</p>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {listings.map((p) => (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {listings.map((item) => (
                 <div
-                  key={p.id}
-                  className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 flex gap-4 items-start"
+                  key={item.id}
+                  className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-slate-50/50 dark:bg-slate-900"
                 >
-                  <div className="w-20 h-20 rounded-xl bg-agri-100 overflow-hidden shrink-0 flex items-center justify-center">
-                    {p.images?.[0] ? (
+                  <div className="h-36 bg-emerald-50 dark:bg-slate-800 flex items-center justify-center overflow-hidden">
+                    {item.images?.[0] ? (
                       <img
-                        src={`${API_URL}${p.images[0]}`}
-                        alt={p.crop_name}
+                        src={`${API_URL}${item.images[0]}`}
+                        alt={item.crop_name}
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <Sprout className="w-8 h-8 text-agri-600" />
+                      <Sprout className="w-10 h-10 text-emerald-500" />
                     )}
                   </div>
-                  <div className="flex-1 min-w-0">
+                  <div className="p-4 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-bold text-slate-900 dark:text-white truncate">
-                        {p.crop_name}
-                      </h3>
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-agri-100 text-agri-800 capitalize font-semibold">
-                        {p.status}
+                      <span className="font-bold text-base truncate">{item.crop_name}</span>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold uppercase">
+                        {item.status}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-500 mt-1">
-                      {p.quantity} {p.unit} • Min ₹{p.expected_price.toLocaleString()}
+                    <p className="text-xs text-slate-500">
+                      {item.quantity} {item.unit} • Reserve ₹{item.expected_price.toLocaleString()}
                     </p>
-                    <p className="text-sm font-semibold text-agri-700 mt-1">
-                      Highest Bid:{' '}
-                      {p.highest_bid > 0
-                        ? `₹${p.highest_bid.toLocaleString()} (${p.total_bids} bids)`
-                        : 'No bids yet'}
-                    </p>
-                    <div className="mt-3 flex items-center gap-3">
+                    <div className="text-sm font-extrabold terminal-metric text-emerald-700 dark:text-emerald-400">
+                      Top Bid: ₹{(item.highest_bid || 0).toLocaleString()} ({item.total_bids} bids)
+                    </div>
+                    <div className="pt-2 flex items-center justify-between gap-2 border-t border-slate-200/70 dark:border-slate-800">
                       <Link
-                        to={`/marketplace/${p.id}`}
-                        className="text-xs font-semibold text-agri-700 hover:underline inline-flex items-center gap-1"
+                        to={`/marketplace/${item.id}`}
+                        className="text-xs font-bold text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-1 hover:underline"
                       >
-                        Open Bidding Room
-                        <ExternalLink className="w-3.5 h-3.5" />
+                        Open Live Terminal <ExternalLink className="w-3.5 h-3.5" />
                       </Link>
-                      {p.status !== 'sold' && (
+                      {item.status !== 'sold' && (
                         <button
-                          onClick={() => handleDeleteListing(p.id)}
-                          className="text-xs font-semibold text-red-600 hover:underline inline-flex items-center gap-1"
+                          onClick={() => handleDeleteListing(item.id)}
+                          className="text-slate-400 hover:text-red-600"
+                          title="Delete Listing"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          Delete
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       )}
                     </div>

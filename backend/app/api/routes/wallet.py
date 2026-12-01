@@ -17,6 +17,9 @@ from app.models.wallet import Wallet, WalletTransaction
 from app.models.transaction import Transaction
 from app.schemas.payment import WalletResponse, WalletTransactionResponse
 from app.api.routes.payment import _get_or_create_wallet, _finalize_transaction_completion
+from app.services.notification_service import create_and_send_notification
+
+LOW_WALLET_BALANCE_THRESHOLD = 500.0
 
 router = APIRouter()
 
@@ -147,10 +150,21 @@ async def pay_transaction_with_wallet(
         {"type": "wallet_updated", "balance": new_balance},
     )
 
+    low_balance_warning = new_balance < LOW_WALLET_BALANCE_THRESHOLD
+    if low_balance_warning:
+        await create_and_send_notification(
+            user_id=str(current_buyer.id),
+            title="Low Wallet Balance",
+            message=f"Your prepaid wallet balance is low (₹{new_balance:,.2f}). Add funds to continue instant bidding settlements.",
+            notif_type="wallet",
+            reference_id=str(wallet.id),
+        )
+
     return {
         "success": True,
         "message": "Transaction paid successfully via prepaid wallet.",
         "transaction_id": str(tx.id),
         "new_wallet_balance": new_balance,
         "reward_points_earned": points,
+        "low_balance_warning": low_balance_warning,
     }

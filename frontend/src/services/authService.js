@@ -37,4 +37,14 @@ export const authService = {
     });
     return response.data;
   },
+
+  async sendOtp(phone) {
+    const response = await api.post('/api/auth/send-otp', { phone });
+    return response.data;
+  },
+
+  async verifyOtp(phone, otp) {
+    const response = await api.post('/api/auth/verify-otp', { phone, otp });
+    return response.data;
+  },
 };

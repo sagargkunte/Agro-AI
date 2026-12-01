@@ -51,10 +51,12 @@ export default function BuyerDashboard() {
       setWallet((w) => (w ? { ...w, balance: d.balance } : w));
     });
     const u3 = subscribe('transaction_completed', () => loadData());
+    const u4 = subscribe('listing_updated', () => loadData());
     return () => {
       u1();
       u2();
       u3();
+      u4();
     };
   }, [subscribe, loadData]);
 
@@ -90,138 +92,150 @@ export default function BuyerDashboard() {
     }
   };
 
-  const acceptedPending = myBids.filter(
-    (b) => b.status === 'accepted' && b.transaction_status !== 'completed'
-  );
+  const acceptedCount = myBids.filter((b) => b.status === 'accepted').length;
+  const leadingCount = myBids.filter((b) => b.is_highest && b.status === 'pending').length;
 
   return (
     <SidebarLayout>
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-              {t('buyer.title')}
+            <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
+              {t('dashboard.buyer_title')}
             </h1>
-            <p className="text-sm text-slate-500">
-              Track live bids, settle accepted offers via Razorpay Test Mode or Prepaid Wallet
+            <p className="text-xs text-slate-500 mt-0.5">
+              Buyer trading desk — monitor live bids, prepaid wallet balance, and instant settlements.
             </p>
           </div>
           <Link
             to="/marketplace"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-white font-semibold agri-gradient shadow hover:opacity-95"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-xs font-bold agri-gradient shadow-sm hover:opacity-95"
           >
-            {t('buyer.browse_crops')}
-            <ArrowRight className="w-4 h-4" />
+            <ShoppingBag className="w-4 h-4" /> Browse Live Markets
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-agri-100 dark:border-slate-800 shadow-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-slate-500">Total Bids Placed</span>
-              <Gavel className="w-5 h-5 text-agri-600" />
-            </div>
-            <div className="text-3xl font-bold mt-2">{myBids.length}</div>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-agri-100 dark:border-slate-800 shadow-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-slate-500">Accepted (Action Required)</span>
-              <ShoppingBag className="w-5 h-5 text-amber-600" />
-            </div>
-            <div className="text-3xl font-bold mt-2">{acceptedPending.length}</div>
-          </div>
-
-          <Link
-            to="/wallet"
-            className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-agri-100 dark:border-slate-800 shadow-sm hover:border-agri-400 transition"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-slate-500">Prepaid Wallet</span>
-              <Wallet className="w-5 h-5 text-agri-600" />
-            </div>
-            <div className="text-3xl font-bold mt-2 text-agri-700 dark:text-agri-400">
+        {/* KPI Cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="terminal-card p-4">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+              <Wallet className="w-3.5 h-3.5 text-emerald-600" /> Prepaid Wallet
+            </span>
+            <span className="text-2xl font-extrabold terminal-metric text-emerald-600 mt-1 block">
               ₹{(wallet?.balance ?? 0).toLocaleString()}
-            </div>
-          </Link>
+            </span>
+            <Link to="/wallet" className="text-[11px] font-bold text-emerald-700 hover:underline mt-1 inline-block">
+              Manage / Add Funds →
+            </Link>
+          </div>
+          <div className="terminal-card p-4">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
+              Total Bids Placed
+            </span>
+            <span className="text-2xl font-extrabold terminal-metric text-slate-900 dark:text-white mt-1 block">
+              {myBids.length}
+            </span>
+          </div>
+          <div className="terminal-card p-4">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
+              Currently Leading
+            </span>
+            <span className="text-2xl font-extrabold terminal-metric text-emerald-600 mt-1 block">
+              {leadingCount}
+            </span>
+          </div>
+          <div className="terminal-card p-4">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
+              Accepted Deals
+            </span>
+            <span className="text-2xl font-extrabold terminal-metric text-slate-900 dark:text-white mt-1 block">
+              {acceptedCount}
+            </span>
+          </div>
         </div>
 
-        {/* Buyer Bids Table */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-agri-100 dark:border-slate-800 p-6 shadow-sm">
-          <h2 className="text-lg font-bold mb-4">{t('buyer.my_bids')}</h2>
+        {/* My Bids & Settlements */}
+        <div className="terminal-card p-5 space-y-4">
+          <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-2">
+            <Gavel className="w-4 h-4 text-emerald-600" />
+            My Bids & Settlements ({myBids.length})
+          </h2>
+
           {loading ? (
-            <p className="text-sm text-slate-500">{t('common.loading')}</p>
+            <p className="text-sm text-slate-500">Loading your bids...</p>
           ) : myBids.length === 0 ? (
-            <p className="text-sm text-slate-500">{t('buyer.no_bids')}</p>
+            <p className="text-sm text-slate-500">
+              You haven&apos;t placed any bids yet. Visit the Live Marketplace to bid on crops.
+            </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="text-xs uppercase text-slate-500 border-b border-slate-100 dark:border-slate-800">
-                  <tr>
-                    <th className="py-2.5 pr-4">Crop</th>
-                    <th className="py-2.5 pr-4">Your Bid</th>
-                    <th className="py-2.5 pr-4">Bid Status</th>
-                    <th className="py-2.5">Payment / Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {myBids.map((b) => (
-                    <tr key={b.id}>
-                      <td className="py-3 pr-4 font-semibold">
-                        <Link
-                          to={`/marketplace/${b.product_id}`}
-                          className="text-agri-700 hover:underline"
-                        >
-                          {b.crop_name || 'Crop Listing'}
-                        </Link>
-                      </td>
-                      <td className="py-3 pr-4 font-bold">
-                        ₹{b.amount.toLocaleString()}
-                      </td>
-                      <td className="py-3 pr-4">
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold capitalize bg-slate-100 dark:bg-slate-800">
-                          {b.status}
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {myBids.map((b) => (
+                <div
+                  key={b.id}
+                  className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-sm">{b.crop_name}</span>
+                      {b.is_highest && b.status === 'pending' && (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">
+                          LEADING
                         </span>
-                      </td>
-                      <td className="py-3">
-                        {b.status === 'accepted' && b.transaction_id ? (
-                          b.transaction_status === 'completed' ? (
-                            <span className="inline-flex items-center gap-1 text-green-700 font-semibold text-xs">
-                              <CheckCircle2 className="w-4 h-4" /> Paid
-                            </span>
-                          ) : (
-                            <div className="flex flex-wrap gap-2">
-                              <button
-                                disabled={payingId === b.transaction_id}
-                                onClick={() => handlePayRazorpay(b)}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50"
-                              >
-                                <CreditCard className="w-3.5 h-3.5" />
-                                {t('buyer.pay_razorpay')}
-                              </button>
-                              <button
-                                disabled={payingId === b.transaction_id}
-                                onClick={() => handlePayWallet(b)}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-agri-600 text-white text-xs font-semibold hover:bg-agri-700 disabled:opacity-50"
-                              >
-                                <Wallet className="w-3.5 h-3.5" />
-                                {t('buyer.pay_wallet')}
-                              </button>
-                            </div>
-                          )
-                        ) : (
-                          <Link
-                            to={`/marketplace/${b.product_id}`}
-                            className="text-xs font-semibold text-agri-700 hover:underline"
-                          >
-                            View Room
-                          </Link>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                      )}
+                      <span
+                        className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${
+                          b.status === 'accepted'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : b.status === 'pending'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {b.status}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {new Date(b.created_at).toLocaleString()}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-base font-extrabold terminal-metric text-slate-900 dark:text-white mr-2">
+                      ₹{b.amount.toLocaleString()}
+                    </span>
+
+                    {b.status === 'accepted' && b.transaction_id && b.transaction_status !== 'completed' ? (
+                      <>
+                        <button
+                          disabled={payingId === b.transaction_id}
+                          onClick={() => handlePayRazorpay(b)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold disabled:opacity-50"
+                        >
+                          <CreditCard className="w-3.5 h-3.5" /> Razorpay
+                        </button>
+                        <button
+                          disabled={payingId === b.transaction_id}
+                          onClick={() => handlePayWallet(b)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold disabled:opacity-50"
+                        >
+                          <Wallet className="w-3.5 h-3.5" /> Wallet
+                        </button>
+                      </>
+                    ) : b.transaction_status === 'completed' ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700">
+                        <CheckCircle2 className="w-4 h-4" /> Paid
+                      </span>
+                    ) : (
+                      <Link
+                        to={`/marketplace/${b.product_id}`}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
+                      >
+                        Live Terminal <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>

@@ -178,70 +178,91 @@ export default function MarketplacePage() {
         <LocationPickerMap markers={mapMarkers} height="480px" />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {products.map((p, idx) => (
-            <motion.div
-              key={p.id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: idx * 0.03 }}
-              className="bg-white dark:bg-slate-900 rounded-2xl border border-agri-100 dark:border-slate-800 overflow-hidden shadow-sm hover:shadow-md transition flex flex-col"
-            >
-              <div className="h-44 bg-agri-100 relative overflow-hidden flex items-center justify-center">
-                {p.images?.[0] ? (
-                  <img
-                    src={`${API_URL}${p.images[0]}`}
-                    alt={p.crop_name}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <Sprout className="w-12 h-12 text-agri-500" />
-                )}
-                <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full text-xs font-bold bg-white/90 text-agri-800 capitalize shadow">
-                  {p.quality}
-                </span>
-                <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full text-xs font-bold bg-agri-700 text-white capitalize shadow">
-                  {p.status}
-                </span>
-              </div>
-
-              <div className="p-5 flex-1 flex flex-col justify-between">
-                <div>
-                  <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                    {p.crop_name}
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5" />
-                    {p.district || p.location || 'India'} • Farmer: {p.farmer_name}
-                  </p>
-
-                  <div className="mt-4 grid grid-cols-2 gap-2 bg-agri-50 dark:bg-slate-800 p-3 rounded-xl text-xs">
-                    <div>
-                      <span className="text-slate-500 block">Quantity</span>
-                      <span className="font-bold text-sm">
-                        {p.quantity} {p.unit}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block">
-                        {p.highest_bid > 0 ? 'Highest Bid' : 'Min Expected'}
-                      </span>
-                      <span className="font-bold text-sm text-agri-700 dark:text-agri-400">
-                        ₹{(p.highest_bid > 0 ? p.highest_bid : p.expected_price).toLocaleString()}
-                      </span>
-                    </div>
-                  </div>
+          {products.map((p, idx) => {
+            const topPrice = p.highest_bid > 0 ? p.highest_bid : p.expected_price;
+            const deltaPct =
+              p.highest_bid > 0 && p.expected_price > 0
+                ? ((p.highest_bid - p.expected_price) / p.expected_price) * 100
+                : 0;
+            return (
+              <motion.div
+                key={p.id}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: idx * 0.03 }}
+                className="terminal-card overflow-hidden hover:border-emerald-300 dark:hover:border-emerald-700 transition flex flex-col"
+              >
+                <div className="h-44 bg-emerald-50 dark:bg-slate-800 relative overflow-hidden flex items-center justify-center">
+                  {p.images?.[0] ? (
+                    <img
+                      src={`${API_URL}${p.images[0]}`}
+                      alt={p.crop_name}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <Sprout className="w-12 h-12 text-emerald-500" />
+                  )}
+                  <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full text-[11px] font-bold bg-white/95 text-slate-800 capitalize shadow-sm">
+                    {p.quality}
+                  </span>
+                  <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-900/90 text-emerald-400 uppercase shadow-sm">
+                    {p.status}
+                  </span>
                 </div>
 
-                <Link
-                  to={`/marketplace/${p.id}`}
-                  className="mt-4 w-full py-2.5 rounded-xl text-white font-semibold agri-gradient text-sm flex items-center justify-center gap-2 hover:opacity-95"
-                >
-                  <Gavel className="w-4 h-4" />
-                  Enter Live Bidding ({p.total_bids} bids)
-                </Link>
-              </div>
-            </motion.div>
-          ))}
+                <div className="p-5 flex-1 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                        {p.crop_name}
+                      </h3>
+                      {p.highest_bid > 0 && (
+                        <span
+                          className={`text-[11px] font-bold terminal-metric px-2 py-0.5 rounded-full ${
+                            deltaPct >= 0
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {deltaPct >= 0 ? '+' : ''}
+                          {deltaPct.toFixed(1)}%
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5" />
+                      {p.district || p.location || 'India'} • {p.farmer_name}
+                    </p>
+
+                    <div className="mt-4 grid grid-cols-2 gap-2 bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800 p-3 rounded-xl text-xs">
+                      <div>
+                        <span className="text-slate-500 block">Quantity</span>
+                        <span className="font-bold text-sm terminal-metric">
+                          {p.quantity} {p.unit}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block">
+                          {p.highest_bid > 0 ? 'Live Top Bid' : 'Reserve Price'}
+                        </span>
+                        <span className="font-extrabold text-sm terminal-metric text-emerald-700 dark:text-emerald-400">
+                          ₹{topPrice.toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <Link
+                    to={`/marketplace/${p.id}`}
+                    className="mt-4 w-full py-2.5 rounded-xl text-white font-bold agri-gradient text-xs flex items-center justify-center gap-2 hover:opacity-95"
+                  >
+                    <Gavel className="w-4 h-4" />
+                    Open Live Terminal ({p.total_bids} bids)
+                  </Link>
+                </div>
+              </motion.div>
+            );
+          })}
         </div>
       )}
     </div>

@@ -40,6 +40,12 @@ export const paymentService = {
     api.post(`/api/wallet/pay-transaction/${txId}`).then((r) => r.data),
   listTransactions: () => api.get('/api/transactions/').then((r) => r.data),
   getTransaction: (id) => api.get(`/api/transactions/${id}`).then((r) => r.data),
+  downloadInvoice: (id) =>
+    api.get(`/api/transactions/${id}/invoice`, { responseType: 'blob' }).then((r) => r.data),
+  downloadReport: (params) =>
+    api.get('/api/transactions/report', { params, responseType: 'blob' }).then((r) => r.data),
+  cancelTransaction: (id) =>
+    api.post(`/api/transactions/${id}/cancel`).then((r) => r.data),
 };
 
 export const rewardService = {
@@ -62,6 +68,9 @@ export const equipmentService = {
       })
       .then((r) => r.data);
   },
+  placeOrder: (id, data) => api.post(`/api/equipment/${id}/order`, data).then((r) => r.data),
+  myOrders: () => api.get('/api/equipment/orders/me').then((r) => r.data),
+  advanceOrder: (orderId) => api.put(`/api/equipment/orders/${orderId}/advance`).then((r) => r.data),
 };
 
 export const marketService = {
@@ -108,25 +117,15 @@ export const aiService = {
     api.get(`/api/ai/conversations/${id}`).then((r) => r.data),
   deleteConversation: (id) =>
     api.delete(`/api/ai/conversations/${id}`).then((r) => r.data),
-  voiceStatus: () => api.get('/api/voice/status').then((r) => r.data),
-  voiceConverse: (audioBlob, conversationId) => {
+  deepgramVoiceChat: (audioBlob, conversationId, language = 'en') => {
     const fd = new FormData();
     const mimeType = audioBlob.type || 'audio/webm';
     const extension = mimeType.includes('mp4') ? 'm4a' : mimeType.includes('ogg') ? 'ogg' : 'webm';
     fd.append('audio', audioBlob, `recording.${extension}`);
     if (conversationId) fd.append('conversation_id', conversationId);
+    fd.append('language_hint', language);
     return api
-      .post('/api/voice/external-chat', fd, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      })
-      .then((r) => r.data);
-  },
-  voiceTranscribe: (audioBlob, language) => {
-    const fd = new FormData();
-    fd.append('audio', audioBlob, 'recording.webm');
-    fd.append('language', language);
-    return api
-      .post('/api/voice/transcribe', fd, {
+      .post('/api/voice/browser-chat', fd, {
         headers: { 'Content-Type': 'multipart/form-data' },
       })
       .then((r) => r.data);

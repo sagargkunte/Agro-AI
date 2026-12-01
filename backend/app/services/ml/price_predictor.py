@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import numpy as np
+from sklearn.ensemble import GradientBoostingRegressor
 from sklearn.linear_model import Ridge
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
@@ -180,7 +181,7 @@ def _features(history: list[dict], target_date: datetime, target: str) -> Option
     ]
 
 
-def _fit_ridge(history: list[dict], target: str) -> Optional[object]:
+def _fit_ml_model(history: list[dict], target: str, model_kind: str = "Ridge Regression") -> Optional[object]:
     samples = []
     for index, row in enumerate(history):
         if row[target] is None:
@@ -190,9 +191,21 @@ def _fit_ridge(history: list[dict], target: str) -> Optional[object]:
             samples.append((x, row[target]))
     if len(samples) < 2:
         return None
-    model = make_pipeline(StandardScaler(), Ridge(alpha=3.0))
+    if model_kind == "Gradient Boosting":
+        model = GradientBoostingRegressor(
+            n_estimators=60,
+            max_depth=3,
+            learning_rate=0.08,
+            random_state=42,
+        )
+    else:
+        model = make_pipeline(StandardScaler(), Ridge(alpha=3.0))
     model.fit(np.asarray([x for x, _ in samples]), np.asarray([y for _, y in samples]))
     return model
+
+
+def _fit_ridge(history: list[dict], target: str) -> Optional[object]:
+    return _fit_ml_model(history, target, "Ridge Regression")
 
 
 def _baseline(
@@ -260,14 +273,14 @@ def _forecast_target(series: list[dict], target: str, days_ahead: int) -> dict:
         LAG_COUNT + 2,
         len(observed) - HOLDOUT_RECORDS * VALIDATION_WINDOW_COUNT,
     )
-    validation_actual = []
-    model_predictions = []
+    validation_actual = {name: [] for name in ("Ridge Regression", "Gradient Boosting")}
+    model_predictions = {name: [] for name in ("Ridge Regression", "Gradient Boosting")}
     baseline_predictions = {
         "last observed": [],
         "7-observation mean": [],
         "7-day seasonal naive": [],
     }
-    model_prediction_count = 0
+    model_prediction_count = {name: 0 for name in ("Ridge Regression", "Gradient Boosting")}
     validation_indices = range(first_validation_index, len(observed), HOLDOUT_RECORDS)
     for fold_start in validation_indices:
         train_history = observed[:fold_start]
@@ -275,16 +288,14 @@ def _forecast_target(series: list[dict], target: str, days_ahead: int) -> dict:
         if not validation_rows:
             continue
         validation_end = validation_rows[-1]["date"]
-        model = (
-            _fit_ridge(train_history, target)
-            if len(observed) >= MIN_VALIDATED_RECORDS
-            else None
-        )
-        model_validation = (
-            _simulate_forecast(model, train_history, target, validation_end, "Ridge Regression")
-            if model is not None
-            else {}
-        )
+        ml_validations = {}
+        if len(observed) >= MIN_VALIDATED_RECORDS:
+            for ml_name in ("Ridge Regression", "Gradient Boosting"):
+                ml_model = _fit_ml_model(train_history, target, ml_name)
+                if ml_model is not None:
+                    ml_validations[ml_name] = _simulate_forecast(
+                        ml_model, train_history, target, validation_end, ml_name
+                    )
         baseline_forecasts = {
             method: _simulate_forecast(None, train_history, target, validation_end, method)
             for method in baseline_predictions
@@ -292,15 +303,19 @@ def _forecast_target(series: list[dict], target: str, days_ahead: int) -> dict:
         for row in validation_rows:
             day = row["date"].date()
             actual = row[target]
-            if day in model_validation:
-                validation_actual.append(actual)
-                model_predictions.append(model_validation[day])
-                model_prediction_count += 1
+            for ml_name, preds_by_day in ml_validations.items():
+                if day in preds_by_day:
+                    validation_actual[ml_name].append(actual)
+                    model_predictions[ml_name].append(preds_by_day[day])
+                    model_prediction_count[ml_name] += 1
             for method, predictions_by_day in baseline_forecasts.items():
                 if day in predictions_by_day:
                     baseline_predictions[method].append((actual, predictions_by_day[day]))
 
-    model_mae = _mae(validation_actual, model_predictions)
+    ml_maes = {
+        ml_name: _mae(validation_actual[ml_name], model_predictions[ml_name])
+        for ml_name in ("Ridge Regression", "Gradient Boosting")
+    }
     baseline_scores = {
         method: _mae([actual for actual, _ in pairs], [prediction for _, prediction in pairs])
         for method, pairs in baseline_predictions.items()
@@ -323,22 +338,32 @@ def _forecast_target(series: list[dict], target: str, days_ahead: int) -> dict:
         baseline_method = "7-observation mean"
         baseline_mae = mean_mae
 
-    if (
-        len(observed) >= MIN_VALIDATED_RECORDS
-        and model_prediction_count >= HOLDOUT_RECORDS * 2
-        and model is not None
-        and model_mae is not None
-        and (
-            baseline_mae is None
-            or model_mae < baseline_mae * (1 - MODEL_SELECTION_MARGIN)
-        )
-    ):
-        selected_method = "Ridge Regression"
+    best_ml_name = None
+    best_ml_mae = None
+    for ml_name, mae_val in ml_maes.items():
+        if (
+            len(observed) >= MIN_VALIDATED_RECORDS
+            and model_prediction_count[ml_name] >= HOLDOUT_RECORDS * 2
+            and mae_val is not None
+            and (baseline_mae is None or mae_val < baseline_mae * (1 - MODEL_SELECTION_MARGIN))
+        ):
+            if best_ml_mae is None or mae_val < best_ml_mae:
+                best_ml_name = ml_name
+                best_ml_mae = mae_val
+
+    if best_ml_name is not None:
+        selected_method = best_ml_name
+        model_mae = best_ml_mae
     else:
         selected_method = baseline_method
+        model_mae = ml_maes.get("Ridge Regression")
 
     all_history = list(observed)
-    full_model = _fit_ridge(all_history, target) if selected_method == "Ridge Regression" else None
+    full_model = (
+        _fit_ml_model(all_history, target, selected_method)
+        if selected_method in ("Ridge Regression", "Gradient Boosting")
+        else None
+    )
     predictions = []
     last_date = observed[-1]["date"]
     for step in range(1, min(max(days_ahead, 1), 14) + 1):
@@ -716,12 +741,24 @@ async def analyze_crop_market_and_predict(
     }
 
 
+def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Great-circle distance in kilometers between two lat/lon coordinates."""
+    r = 6371.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+
 async def rank_market_options(
     crop_name: str,
     transport_costs_per_quintal: dict[str, float],
     days_ahead: int = 7,
+    origin_lat: Optional[float] = None,
+    origin_lon: Optional[float] = None,
 ) -> dict:
-    """Rank named markets by forecast price less farmer-supplied transport cost."""
+    """Rank named markets by forecast price less transport cost (or gross price if none supplied)."""
     regex = {"$regex": f"^{re.escape(crop_name.strip())}$", "$options": "i"}
     docs = await MarketPrice.find({"crop_name": regex}).to_list()
     by_market = defaultdict(list)
@@ -749,6 +786,7 @@ async def rank_market_options(
             skipped_short_history.append(label)
             continue
 
+        cost_basis = "farmer_supplied"
         cost = transport_costs_per_quintal.get(label)
         if cost is None:
             # Let callers key a cost by market name when they don't need to
@@ -769,9 +807,19 @@ async def rank_market_options(
                 ),
                 None,
             )
+            if cost is not None:
+                cost_basis = "dataset_estimate"
+        distance_km = None
+        if cost is None and origin_lat is not None and origin_lon is not None:
+            m_lat = next((d.market_lat for d in market_docs if d.market_lat is not None), None)
+            m_lon = next((d.market_lon for d in market_docs if d.market_lon is not None), None)
+            if m_lat is not None and m_lon is not None:
+                distance_km = round(_haversine_km(origin_lat, origin_lon, m_lat, m_lon), 1)
+                cost = round(distance_km * 1.8, 2)
+                cost_basis = "estimated_distance"
         if cost is None:
-            skipped_missing_cost.append(label)
-            continue
+            cost = 0.0
+            cost_basis = "gross_price_no_transport_entered"
 
         predicted_values = [value for _, value in forecast["predictions"]]
         if not predicted_values:
@@ -785,6 +833,8 @@ async def rank_market_options(
                 "predicted_average_price": round(predicted_price, 2),
                 "transport_cost_per_quintal": round(float(cost), 2),
                 "predicted_net_price": round(predicted_price - float(cost), 2),
+                "cost_basis": cost_basis,
+                "distance_km": distance_km,
                 "unit": "INR/quintal",
                 "forecast_method": forecast.get("selected_method"),
             }

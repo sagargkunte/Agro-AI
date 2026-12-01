@@ -38,6 +38,7 @@ export default function MarketIntelligencePage() {
   const [selectedCrop, setSelectedCrop] = useState('');
   const [analysis, setAnalysis] = useState(null);
   const [syncing, setSyncing] = useState(false);
+  const [fetchingLive, setFetchingLive] = useState(false);
   const [marketState, setMarketState] = useState('Karnataka');
   const [expectedPrice, setExpectedPrice] = useState('');
   const [expectedPriceQuery, setExpectedPriceQuery] = useState(null);
@@ -87,6 +88,28 @@ export default function MarketIntelligencePage() {
       }));
     } catch (err) {
       toast.error(err.response?.data?.detail || 'Market ranking failed.');
+    }
+  };
+
+  const handleFetchLivePrices = async () => {
+    setFetchingLive(true);
+    try {
+      const data = await marketService.prices({
+        live: true,
+        ...(selectedCrop ? { crop_name: selectedCrop } : {}),
+      });
+      if (data.live_sync?.live_fetched) {
+        toast.success(
+          `Fetched ${data.live_sync.records_fetched} live prices from ${data.live_sync.platform}!`
+        );
+      } else {
+        toast(data.live_sync?.error || 'Live feed unavailable; showing stored market records.');
+      }
+      await loadPrices();
+    } catch {
+      toast.error('Failed to fetch live market prices.');
+    } finally {
+      setFetchingLive(false);
     }
   };
 
@@ -277,35 +300,46 @@ export default function MarketIntelligencePage() {
           </p>
         </div>
 
-        {isAuthenticated && (
-          <div className="flex flex-wrap gap-2">
-            <input
-              value={marketState}
-              onChange={(e) => setMarketState(e.target.value)}
-              aria-label="State for Agmarknet sync"
-              placeholder="State (optional)"
-              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-900 text-xs"
-            />
-            <button
-              onClick={handleSyncAgmarknet}
-              disabled={syncing}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-white text-xs font-semibold agri-gradient"
-            >
-              <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
-              Sync {selectedCrop || 'market'} data
-            </button>
-            <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-agri-600 text-agri-700 text-xs font-semibold cursor-pointer hover:bg-agri-50">
-              <Upload className="w-4 h-4" />
-              Import market CSV
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={handleFetchLivePrices}
+            disabled={fetchingLive}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-emerald-600 text-emerald-700 dark:text-emerald-400 text-xs font-semibold hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+          >
+            <RefreshCw className={`w-4 h-4 ${fetchingLive ? 'animate-spin' : ''}`} />
+            {fetchingLive ? 'Fetching Live...' : 'Fetch Live Prices'}
+          </button>
+
+          {isAuthenticated && (
+            <>
               <input
-                type="file"
-                accept=".csv"
-                onChange={handleCsvUpload}
-                className="hidden"
+                value={marketState}
+                onChange={(e) => setMarketState(e.target.value)}
+                aria-label="State for Agmarknet sync"
+                placeholder="State (optional)"
+                className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-900 text-xs"
               />
-            </label>
-          </div>
-        )}
+              <button
+                onClick={handleSyncAgmarknet}
+                disabled={syncing}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-white text-xs font-semibold agri-gradient"
+              >
+                <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
+                Sync {selectedCrop || 'market'} data
+              </button>
+              <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-agri-600 text-agri-700 text-xs font-semibold cursor-pointer hover:bg-agri-50">
+                <Upload className="w-4 h-4" />
+                Import market CSV
+                <input
+                  type="file"
+                  accept=".csv"
+                  onChange={handleCsvUpload}
+                  className="hidden"
+                />
+              </label>
+            </>
+          )}
+        </div>
       </div>
 
       {/* Crop Selector */}

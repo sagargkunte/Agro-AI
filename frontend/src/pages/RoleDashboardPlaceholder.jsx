@@ -57,7 +57,7 @@ export default function RoleDashboardPlaceholder({ expectedRole }) {
         </div>
 
         <p className="mt-6 text-sm text-slate-500">
-          Authentication and role-based access control are active. Crop listings, marketplace search, live bidding, Razorpay checkout, AI assistant, and ElevenLabs voice modules will plug directly into this workspace in the upcoming phases.
+          Authentication and role-based access control are active. Crop listings, marketplace search, live bidding, Razorpay checkout, AI assistant, and browser voice modules will plug directly into this workspace in the upcoming phases.
         </p>
       </div>
     </div>

@@ -13,9 +13,14 @@ class MarketPrice(Document):
 
     crop_name: Indexed(str) = Field(...)
     commodity_group: Optional[str] = None
+    variety: Optional[str] = None
+    grade: Optional[str] = None
     market_name: Optional[str] = None
     district: Optional[str] = None
     state: Optional[str] = None
+    market_lat: Optional[float] = None
+    market_lon: Optional[float] = None
+    rainfall_mm: Optional[float] = None
     min_price: Optional[float] = None
     max_price: Optional[float] = None
     modal_price: Optional[float] = None  # most common transaction price
