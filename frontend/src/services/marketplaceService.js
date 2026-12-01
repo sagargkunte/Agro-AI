@@ -109,6 +109,11 @@ export const aiService = {
   deleteConversation: (id) =>
     api.delete(`/api/ai/conversations/${id}`).then((r) => r.data),
   voiceStatus: () => api.get('/api/voice/status').then((r) => r.data),
+  browserVoiceChat: (text, conversationId) =>
+    api.post('/api/voice/browser-chat', {
+      text,
+      conversation_id: conversationId || null,
+    }).then((r) => r.data),
   voiceConverse: (audioBlob, conversationId) => {
     const fd = new FormData();
     const mimeType = audioBlob.type || 'audio/webm';

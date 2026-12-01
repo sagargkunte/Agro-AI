@@ -51,6 +51,9 @@ app.add_middleware(
 )
 
 # Serve uploaded files
+# StaticFiles validates its directory when the app is imported, before the
+# lifespan startup hook runs. Create it here so a fresh checkout can start.
+os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=settings.UPLOAD_DIR), name="uploads")
 
 

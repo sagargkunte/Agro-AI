@@ -33,6 +33,11 @@ class SynthesizeRequest(BaseModel):
     language: str = Field(default="en", pattern="^(en|kn)$")
 
 
+class BrowserVoiceChatRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=5000)
+    conversation_id: Optional[str] = None
+
+
 @router.get("/status")
 async def voice_status(current_user: User = Depends(get_current_user)):
     """Check ElevenLabs configuration status safely."""
@@ -262,6 +267,57 @@ async def voice_chat_with_external_service(
         "audio_base64": audio_base64,
         "audio_mime_type": "audio/mpeg" if audio_base64 else None,
         "tts_error": tts_error,
+    }
+
+
+@router.post("/browser-chat")
+async def voice_chat_with_browser_speech(
+    payload: BrowserVoiceChatRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """Send browser-recognized speech to chat; speech input/output stay in the browser."""
+    user_text = payload.text.strip()
+    if not user_text:
+        raise HTTPException(status_code=400, detail="No speech was recognized. Please try again.")
+
+    try:
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            response = await client.post(
+                settings.VOICE_CHAT_API_URL,
+                json={"text": user_text, "language": "auto"},
+                headers={"Accept": "application/json", "ngrok-skip-browser-warning": "true"},
+            )
+    except httpx.TimeoutException:
+        raise HTTPException(status_code=504, detail="The chat service timed out.")
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=502, detail=f"Could not connect to the chat service: {exc}")
+
+    if response.status_code >= 400:
+        raise HTTPException(status_code=502, detail=f"Chat service returned HTTP {response.status_code}: {response.text[:400]}")
+    try:
+        chat_result = response.json()
+    except ValueError:
+        raise HTTPException(status_code=502, detail="Chat service returned invalid JSON.")
+    if not isinstance(chat_result, dict) or not isinstance(chat_result.get("reply"), str):
+        raise HTTPException(status_code=502, detail="Chat service response must contain a text 'reply' field.")
+
+    reply = chat_result["reply"].strip()
+    if not reply:
+        raise HTTPException(status_code=502, detail="Chat service returned an empty reply.")
+    reply_language = str(chat_result.get("reply_language") or "en")
+    convo = await _save_external_voice_turn(
+        user=current_user,
+        conversation_id=payload.conversation_id,
+        user_text=user_text,
+        assistant_text=reply,
+        reply_language=reply_language,
+    )
+    return {
+        **chat_result,
+        "conversation_id": str(convo.id),
+        "user_text": user_text,
+        "assistant_text": reply,
+        "reply_language": reply_language,
     }
 
 

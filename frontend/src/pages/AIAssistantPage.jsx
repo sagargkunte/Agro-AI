@@ -88,7 +88,7 @@ export default function AIAssistantPage() {
               <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
                 {t('ai.title')}
               </h1>
-              <p className="text-xs text-slate-500">Typed chat uses OpenRouter; voice chat uses ElevenLabs and the configured chat API.</p>
+              <p className="text-xs text-slate-500">Typed chat uses OpenRouter; voice chat uses your browser’s speech features and the configured chat API.</p>
             </div>
           </div>
 
