@@ -17,7 +17,7 @@ router = APIRouter()
 
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=3000)
-    language: str = Field(default="en", pattern="^(en|kn)$")
+    language: str = Field(default="auto", min_length=2, max_length=16, pattern="^[a-zA-Z_-]+$")
     conversation_id: Optional[str] = None
 
 

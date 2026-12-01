@@ -17,6 +17,7 @@ export function WebSocketProvider({ children }) {
   const { user, isAuthenticated } = useAuth();
   const wsRef = useRef(null);
   const listenersRef = useRef({});
+  const activeRoomsRef = useRef(new Set());
   const reconnectTimerRef = useRef(null);
   const [connected, setConnected] = useState(false);
 
@@ -44,6 +45,9 @@ export function WebSocketProvider({ children }) {
 
     ws.onopen = () => {
       setConnected(true);
+      activeRoomsRef.current.forEach((productId) => {
+        ws.send(JSON.stringify({ action: 'join_bidding', product_id: productId }));
+      });
     };
 
     ws.onmessage = (event) => {
@@ -91,12 +95,20 @@ export function WebSocketProvider({ children }) {
   }, []);
 
   const joinBiddingRoom = useCallback(
-    (productId) => sendMessage({ action: 'join_bidding', product_id: productId }),
+    (productId) => {
+      if (!productId) return;
+      activeRoomsRef.current.add(productId);
+      sendMessage({ action: 'join_bidding', product_id: productId });
+    },
     [sendMessage]
   );
 
   const leaveBiddingRoom = useCallback(
-    (productId) => sendMessage({ action: 'leave_bidding', product_id: productId }),
+    (productId) => {
+      if (!productId) return;
+      activeRoomsRef.current.delete(productId);
+      sendMessage({ action: 'leave_bidding', product_id: productId });
+    },
     [sendMessage]
   );
 

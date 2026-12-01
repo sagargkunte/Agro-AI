@@ -12,6 +12,7 @@ from app.core.security import get_current_user
 from app.models.market_price import MarketPrice
 from app.models.user import User
 from app.services.market.market_data_service import (
+    fetch_realtime_agmarknet_prices,
     sync_agmarknet_from_datagov,
     import_agmarknet_csv_bytes,
 )
@@ -29,15 +30,25 @@ class MarketRecommendationRequest(BaseModel):
     days_ahead: int = Field(default=7, ge=1, le=14)
     # Keys can be the returned market label or market name; values are farmer-supplied INR/quintal.
     transport_costs_per_quintal: dict[str, float] = Field(default_factory=dict)
+    origin_lat: Optional[float] = None
+    origin_lon: Optional[float] = None
 
 
 @router.get("/prices")
 async def get_market_prices(
     crop_name: Optional[str] = Query(None),
     state: Optional[str] = Query(None),
+    live: bool = Query(False),
     limit: int = Query(1000, ge=1, le=2000),
 ):
-    """Retrieve stored real agricultural market prices with source & last-updated timestamp."""
+    """Retrieve stored real agricultural market prices, optionally fetching live Agmarknet data first."""
+    live_sync = None
+    if live:
+        live_sync = await fetch_realtime_agmarknet_prices(
+            crop_name=crop_name,
+            state=state,
+            limit=min(limit, 100),
+        )
     query = {}
     if crop_name:
         query["crop_name"] = {"$regex": re.escape(crop_name.strip()), "$options": "i"}
@@ -54,6 +65,7 @@ async def get_market_prices(
         "count": total_count,
         "records_returned": len(records),
         "latest_updated_at": latest_updated,
+        "live_sync": live_sync,
         "available_crops": crops,
         "records": [
             {
@@ -149,4 +161,6 @@ async def recommend_market(request: MarketRecommendationRequest):
         crop_name=request.crop_name,
         transport_costs_per_quintal=request.transport_costs_per_quintal,
         days_ahead=request.days_ahead,
+        origin_lat=request.origin_lat,
+        origin_lon=request.origin_lon,
     )

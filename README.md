@@ -1,6 +1,6 @@
 # AgriConnect AI — Intelligent Farmer-to-Market Direct Trading & Real-Time Bidding Platform
 
-AgriConnect AI connects farmers directly with buyers through a transparent, stock-market-style real-time bidding marketplace, eliminating unnecessary middlemen. It integrates **MongoDB** for persistence, **FastAPI + WebSockets** for real-time trading, **Razorpay Test Mode** for payments and prepaid wallet top-ups, **OpenRouter + LangChain** for tool-grounded agricultural AI assistance, **ElevenLabs** for Kannada & English speech-to-text and voice synthesis, **Scikit-learn** for short-horizon price and arrival forecasting from dated market records, and **Leaflet / OpenStreetMap** for farm location mapping.
+AgriConnect AI connects farmers directly with buyers through a transparent, stock-market-style real-time bidding marketplace, eliminating unnecessary middlemen. It integrates **MongoDB** for persistence, **FastAPI + WebSockets** for real-time trading, **Razorpay Test Mode** for payments and prepaid wallet top-ups, **OpenRouter + LangChain** for tool-grounded agricultural AI assistance, **Deepgram** for voice transcription and speech generation, **Scikit-learn** for short-horizon price and arrival forecasting from dated market records, and **Leaflet / OpenStreetMap** for farm location mapping.
 
 ---
 
@@ -21,8 +21,8 @@ AgriConnect AI connects farmers directly with buyers through a transparent, stoc
    - Automatic point awards on completed transactions, tier progression (`Bronze` -> `Silver` -> `Gold` -> `Platinum`), voucher redemption, and admin-configurable reward rules.
 6. **AI Agricultural Assistant (OpenRouter + LangChain)**:
    - Grounded in live MongoDB tools (queries actual listings, stored market prices, transactions, and reward points — never fabricates business data).
-7. **ElevenLabs Voice Assistant**:
-   - Voice mode auto-transcribes captured microphone audio with ElevenLabs Scribe, sends `{"text": transcript, "language": "auto"}` to `VOICE_CHAT_API_URL`, then reads the returned `reply` with ElevenLabs Multilingual TTS. Typed messages continue to use the existing OpenRouter assistant.
+7. **Voice Assistant**:
+   - Voice mode records microphone audio, automatically detects the spoken language with Deepgram, sends the transcript and detected language to `VOICE_CHAT_API_URL`, and uses a matching Deepgram voice for the reply when available. Typed messages continue to use the existing OpenRouter assistant.
 8. **Multilingual Interface (`en` / `kn`) & Dark Mode**:
    - Central JSON translation dictionaries (`frontend/src/i18n/locales/en.json`, `kn.json`) ready for adding further Indian languages.
 9. **Agricultural Equipment Marketplace**:
@@ -45,7 +45,7 @@ AgriConnect AI connects farmers directly with buyers through a transparent, stoc
 - **Database**: MongoDB (Local Windows Service — **no Docker**)
 - **Payments**: Razorpay Test Mode (`razorpay` Python SDK + Checkout.js)
 - **AI & ML**: OpenRouter + LangChain, Scikit-learn, Pandas, NumPy
-- **Voice**: ElevenLabs Scribe STT and Multilingual TTS; voice chat calls the configured `VOICE_CHAT_API_URL` (typed chat remains OpenRouter)
+- **Voice**: Deepgram STT/TTS with automatic language detection; voice chat asks the configured `VOICE_CHAT_API_URL` to reply in the detected language and uses a matching Deepgram voice when available (typed chat remains OpenRouter). Legacy ElevenLabs endpoints remain available separately.
 
 ---
 
@@ -72,7 +72,8 @@ Edit `backend/.env` with your keys (never commit `.env`):
 - `JWT_SECRET_KEY`: random strong secret string
 - `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET`: Razorpay **Test Mode** keys (`rzp_test_...`)
 - `OPENROUTER_API_KEY`: API key from https://openrouter.ai/
-- `ELEVENLABS_API_KEY` / `ELEVENLABS_VOICE_ID`: API key & voice ID from https://elevenlabs.io/
+- `DEEPGRAM_API_KEY`: API key from https://console.deepgram.com/ for voice transcription and speech generation.
+- `ELEVENLABS_API_KEY` / `ELEVENLABS_VOICE_ID` *(optional; legacy endpoints only)*: used only by the retained legacy ElevenLabs routes.
 - `DATA_GOV_API_KEY` *(optional)*: free API key from https://data.gov.in/ for Agmarknet sync
 
 Verify MongoDB connection & indexes:
@@ -113,7 +114,7 @@ Sign in, open **Market Intelligence**, choose **Import market CSV**, and select 
 | **MongoDB Community** | Free (local) | Runs directly on Windows 11; no cloud limits |
 | **Razorpay Test Mode** | Unlimited test payments | Uses `rzp_test_` keys; test UPI `success@razorpay` or test cards; zero real money |
 | **OpenRouter** | Model availability and pricing vary | The configured `meta-llama/llama-3.1-8b-instruct` model may incur usage charges; check its current pricing in OpenRouter |
-| **ElevenLabs** | Free tier: 10,000 characters/month | Scribe STT & TTS consume monthly character/credit quota |
+| **Browser speech APIs** | Included with supported browsers | Speech recognition availability and installed voices vary by browser and operating system |
 | **data.gov.in (Agmarknet)** | Free public API key | Subject to daily API call limits; CSV upload also supported |
 | **OpenStreetMap / Leaflet** | Free | Standard tile usage policy applies |
 
@@ -138,6 +139,8 @@ npm run build
 ## Troubleshooting
 
 - **MongoDB not connecting**: Ensure the `MongoDB` Windows service is running (`Get-Service MongoDB` or `services.msc`).
-- **Razorpay / OpenRouter / ElevenLabs returning HTTP 503**: Confirm the corresponding keys in `backend/.env` are filled in (not placeholder values) and restart `uvicorn`.
+- **Razorpay / OpenRouter returning HTTP 503**: Confirm the corresponding keys in `backend/.env` are filled in (not placeholder values) and restart `uvicorn`.
+- **Voice chat returning HTTP 503**: Confirm `DEEPGRAM_API_KEY` is set in `backend/.env` and restart the backend.
+- **Legacy ElevenLabs endpoints returning HTTP 503**: Confirm the ElevenLabs keys in `backend/.env` are filled in; the active voice chat uses Deepgram.
 - **Microphone blocked in Voice Assistant**: Allow microphone permission in your browser on `http://localhost:5173`.
 - **Insufficient ML prediction data**: A baseline needs at least 8 dated observations per crop and target. Ridge model selection needs at least 42 observations for three rolling validation windows. Sync from `data.gov.in` or upload a dated market CSV.

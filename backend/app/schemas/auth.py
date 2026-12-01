@@ -6,6 +6,13 @@ from typing import Optional, List, Literal
 from pydantic import BaseModel, EmailStr, Field
 
 
+SUPPORTED_LANGUAGES = Literal[
+    "en",
+    "as", "bn", "brx", "doi", "gu", "hi", "kn", "ks", "kok", "mai",
+    "ml", "mni", "mr", "ne", "or", "pa", "sa", "sat", "sd", "ta", "te", "ur",
+]
+
+
 class UserRegisterRequest(BaseModel):
     """Public registration request (restricted to farmer and buyer)."""
 
@@ -14,7 +21,7 @@ class UserRegisterRequest(BaseModel):
     phone: Optional[str] = Field(None, min_length=10, max_length=15)
     password: str = Field(..., min_length=8, max_length=72)
     role: Literal["farmer", "buyer"]
-    preferred_language: Literal["en", "kn"] = "en"
+    preferred_language: SUPPORTED_LANGUAGES = "en"
 
     # Optional farmer fields at registration
     farm_address: Optional[str] = Field(None, max_length=300)
@@ -45,3 +52,16 @@ class ChangePasswordRequest(BaseModel):
 
     current_password: str = Field(..., min_length=1, max_length=72)
     new_password: str = Field(..., min_length=8, max_length=72)
+
+
+class OtpSendRequest(BaseModel):
+    """Request to send a 6-digit mobile verification OTP."""
+
+    phone: str = Field(..., min_length=10, max_length=15)
+
+
+class OtpVerifyRequest(BaseModel):
+    """Request to verify a 6-digit mobile OTP."""
+
+    phone: str = Field(..., min_length=10, max_length=15)
+    otp: str = Field(..., min_length=4, max_length=8)

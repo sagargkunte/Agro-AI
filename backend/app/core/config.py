@@ -3,13 +3,25 @@ AgriConnect AI - Application Settings
 Loads configuration from environment variables using pydantic-settings.
 """
 
+from pathlib import Path
 from typing import List
 from pydantic_settings import BaseSettings
-from pydantic import Field
+from pydantic import Field, field_validator
 
 
 class Settings(BaseSettings):
     """Application configuration loaded from .env file."""
+
+    @field_validator("DEBUG", mode="before")
+    @classmethod
+    def normalize_debug_setting(cls, value):
+        # Some launch environments export DEBUG=warn as a log-level value.
+        # This setting controls a boolean, so treat log-level strings as off.
+        if isinstance(value, str) and value.strip().lower() in {
+            "warn", "warning", "info", "error", "critical", "debug"
+        }:
+            return value.strip().lower() == "debug"
+        return value
 
     # ----- Application -----
     APP_NAME: str = "AgriConnect AI"
@@ -40,6 +52,12 @@ class Settings(BaseSettings):
     ELEVENLABS_MODEL_ID: str = "eleven_multilingual_v2"
     ELEVENLABS_STT_MODEL_ID: str = "scribe_v2"
     ELEVENLABS_AGENT_ID: str = ""
+
+    # ----- Deepgram Voice (active voice-chat pipeline) -----
+    DEEPGRAM_API_KEY: str = ""
+    DEEPGRAM_STT_MODEL: str = "nova-3"
+    DEEPGRAM_TTS_EN_VOICE: str = "flux-meena-en"
+    DEEPGRAM_TTS_KN_VOICE: str = "flux-manjunath-kn"
 
     # ----- External multilingual voice chatbot -----
     VOICE_CHAT_API_URL: str = "https://able-napkin-book.ngrok-free.dev/chat"
@@ -75,7 +93,9 @@ class Settings(BaseSettings):
         return self.MAX_FILE_SIZE_MB * 1024 * 1024
 
     class Config:
-        env_file = ".env"
+        # Resolve relative to the backend directory so the key loads whether
+        # Uvicorn is started from the repo root or from backend/.
+        env_file = str(Path(__file__).resolve().parents[2] / ".env")
         env_file_encoding = "utf-8"
         case_sensitive = True
 

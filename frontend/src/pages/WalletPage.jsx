@@ -84,6 +84,11 @@ export default function WalletPage() {
             <div className="text-4xl font-extrabold my-4">
               {loading ? '...' : `₹${(wallet?.balance ?? 0).toLocaleString()}`}
             </div>
+            {!loading && (wallet?.balance ?? 0) < 500 && (
+              <div className="mb-3 px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-300/40 text-xs font-semibold text-amber-100">
+                Low Wallet Balance (below ₹500). Top up via Razorpay to settle accepted bids instantly.
+              </div>
+            )}
             <p className="text-xs text-agri-100">
               Currency: INR • Instant real-time settlement for accepted crop bids
             </p>

@@ -3,7 +3,9 @@ AgriConnect AI - Authentication Routes
 Free farmer/buyer registration, JWT login, token refresh, and current user lookup.
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import re
+import secrets
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from beanie import PydanticObjectId
@@ -15,6 +17,8 @@ from app.schemas.auth import (
     UserRegisterRequest,
     UserLoginRequest,
     RefreshTokenRequest,
+    OtpSendRequest,
+    OtpVerifyRequest,
 )
 from app.schemas.user import UserResponse, TokenResponse
 from app.core.security import (
@@ -157,3 +161,47 @@ async def refresh_access_token(payload: RefreshTokenRequest):
 async def get_authenticated_user(current_user: User = Depends(get_current_user)):
     """Return the currently authenticated user's profile."""
     return serialize_user(current_user)
+
+
+# In-memory sandbox OTP store: normalized_phone -> (otp_code, expires_at)
+_OTP_STORE: dict[str, tuple[str, datetime]] = {}
+
+
+def _normalize_phone(phone: str) -> str:
+    digits = re.sub(r"\D", "", phone.strip())
+    if len(digits) < 10:
+        raise HTTPException(status_code=400, detail="Enter a valid 10-digit mobile number.")
+    return digits[-10:]
+
+
+@router.post("/send-otp")
+async def send_mobile_otp(payload: OtpSendRequest):
+    """Generate a 6-digit OTP for mobile verification (sandbox mode returns demo_otp)."""
+    normalized = _normalize_phone(payload.phone)
+    otp_code = f"{secrets.randbelow(900000) + 100000}"
+    expires_at = datetime.now(timezone.utc) + timedelta(minutes=5)
+    _OTP_STORE[normalized] = (otp_code, expires_at)
+    return {
+        "sent": True,
+        "phone": normalized,
+        "expires_in_seconds": 300,
+        "demo_otp": otp_code,
+        "message": f"OTP sent to +91-{normalized} (Sandbox demo OTP: {otp_code})",
+    }
+
+
+@router.post("/verify-otp")
+async def verify_mobile_otp(payload: OtpVerifyRequest):
+    """Verify a previously issued 6-digit mobile OTP."""
+    normalized = _normalize_phone(payload.phone)
+    record = _OTP_STORE.get(normalized)
+    if not record:
+        raise HTTPException(status_code=400, detail="No active OTP found for this number. Please request a new OTP.")
+    expected_otp, expires_at = record
+    if datetime.now(timezone.utc) > expires_at:
+        _OTP_STORE.pop(normalized, None)
+        raise HTTPException(status_code=400, detail="OTP has expired. Please request a new one.")
+    if payload.otp.strip() != expected_otp:
+        raise HTTPException(status_code=400, detail="Invalid OTP code.")
+    _OTP_STORE.pop(normalized, None)
+    return {"verified": True, "phone": normalized, "message": "Mobile number verified successfully."}

@@ -20,6 +20,10 @@ class Equipment(Document):
     condition: str = Field(default="used")  # new, used, refurbished
     price: float = Field(..., gt=0)
     negotiable: bool = Field(default=True)
+    discount_percent: float = Field(default=0.0, ge=0, le=90)
+    is_company_offer: bool = Field(default=False)
+    sponsor_company: Optional[str] = None
+    reward_points_discount: int = Field(default=0, ge=0)
     images: List[str] = Field(default_factory=list)
     location: Optional[str] = None
     location_coords: Optional[dict] = None

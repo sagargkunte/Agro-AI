@@ -2,11 +2,14 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
-import { Sprout, ShoppingBag, UserPlus } from 'lucide-react';
+import { Sprout, ShoppingBag, UserPlus, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
+import { authService } from '../services/authService';
 
 export default function RegisterPage() {
   const { register } = useAuth();
+  const { availableLanguages } = useLanguage();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const initialRole = searchParams.get('role') === 'buyer' ? 'buyer' : 'farmer';
@@ -26,9 +29,40 @@ export default function RegisterPage() {
     business_type: 'wholesaler',
   });
   const [submitting, setSubmitting] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [phoneVerified, setPhoneVerified] = useState(false);
 
   const handleChange = (e) => {
+    if (e.target.name === 'phone') {
+      setPhoneVerified(false);
+      setOtpSent(false);
+    }
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+  };
+
+  const handleSendOtp = async () => {
+    if (!form.phone || form.phone.replace(/\D/g, '').length < 10) {
+      toast.error('Enter a valid 10-digit mobile number first.');
+      return;
+    }
+    try {
+      const res = await authService.sendOtp(form.phone);
+      setOtpSent(true);
+      toast.success(res.message || `OTP sent (Demo OTP: ${res.demo_otp})`, { duration: 8000 });
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Failed to send OTP.');
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    try {
+      await authService.verifyOtp(form.phone, otpCode);
+      setPhoneVerified(true);
+      toast.success('Mobile number verified!');
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'OTP verification failed.');
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -140,17 +174,50 @@ export default function RegisterPage() {
 
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">
-                Phone Number
+                Phone Number (OTP Verification)
               </label>
-              <input
-                name="phone"
-                minLength={10}
-                maxLength={15}
-                value={form.phone}
-                onChange={handleChange}
-                placeholder="9876543210"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-agri-500 outline-none"
-              />
+              <div className="flex gap-2">
+                <input
+                  name="phone"
+                  minLength={10}
+                  maxLength={15}
+                  value={form.phone}
+                  onChange={handleChange}
+                  placeholder="9876543210"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-agri-500 outline-none"
+                />
+                {!phoneVerified ? (
+                  <button
+                    type="button"
+                    onClick={handleSendOtp}
+                    className="px-3 py-2 rounded-xl border border-agri-600 text-agri-700 text-xs font-semibold hover:bg-agri-50 shrink-0"
+                  >
+                    {otpSent ? 'Resend OTP' : 'Send OTP'}
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-semibold shrink-0">
+                    <CheckCircle2 className="w-4 h-4" /> Verified
+                  </span>
+                )}
+              </div>
+              {otpSent && !phoneVerified && (
+                <div className="flex gap-2 mt-2">
+                  <input
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value)}
+                    placeholder="Enter 6-digit OTP"
+                    maxLength={6}
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-sm outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleVerifyOtp}
+                    className="px-3 py-1.5 rounded-lg bg-agri-600 text-white text-xs font-semibold hover:bg-agri-700 shrink-0"
+                  >
+                    Verify OTP
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -180,8 +247,11 @@ export default function RegisterPage() {
                 onChange={handleChange}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-agri-500 outline-none bg-white"
               >
-                <option value="en">English</option>
-                <option value="kn">ಕನ್ನಡ (Kannada)</option>
+                {availableLanguages.map((lang) => (
+                  <option key={lang.code} value={lang.code}>
+                    {lang.label}
+                  </option>
+                ))}
               </select>
             </div>
           </div>

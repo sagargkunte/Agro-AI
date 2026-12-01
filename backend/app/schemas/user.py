@@ -62,12 +62,15 @@ class PublicUserResponse(BaseModel):
     created_at: datetime
 
 
+from app.schemas.auth import SUPPORTED_LANGUAGES
+
+
 class UserProfileUpdateRequest(BaseModel):
     """Editable user profile fields."""
 
     full_name: Optional[str] = Field(None, min_length=2, max_length=100)
     phone: Optional[str] = Field(None, min_length=10, max_length=15)
-    preferred_language: Optional[Literal["en", "kn"]] = None
+    preferred_language: Optional[SUPPORTED_LANGUAGES] = None
 
     # Farmer fields
     farm_address: Optional[str] = Field(None, max_length=300)

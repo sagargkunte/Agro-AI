@@ -74,7 +74,7 @@
   "ai": {
     "title": "AI Agricultural & Voice Assistant",
     "text_mode": "Text Chat",
-    "voice_mode": "ElevenLabs Voice",
+    "voice_mode": "Voice Chat",
     "ask_placeholder": "Ask about crops, fertilizers, pests, or live market prices...",
     "start_recording": "Hold or Click to Speak",
     "stop_recording": "Stop & Send"

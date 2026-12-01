@@ -1,17 +1,34 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
-import { Receipt, CreditCard, Wallet, CheckCircle2 } from 'lucide-react';
+import { Receipt, CreditCard, Wallet, CheckCircle2, FileDown, FileSpreadsheet } from 'lucide-react';
 import SidebarLayout from '../components/common/SidebarLayout';
 import { paymentService } from '../services/marketplaceService';
 import { launchRazorpayCheckout } from '../utils/razorpayCheckout';
 import { useAuth } from '../context/AuthContext';
 import { useWebSocket } from '../context/WebSocketContext';
 
+function triggerBlobDownload(blob, filename) {
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
+
 export default function TransactionsPage() {
   const { user } = useAuth();
   const { subscribe } = useWebSocket();
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [reportFormat, setReportFormat] = useState('pdf');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [cropFilter, setCropFilter] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [exporting, setExporting] = useState(false);
 
   const loadTransactions = useCallback(async () => {
     try {
@@ -56,14 +73,136 @@ export default function TransactionsPage() {
     }
   };
 
+  const handleDownloadInvoice = async (tx) => {
+    try {
+      const blob = await paymentService.downloadInvoice(tx.id);
+      triggerBlobDownload(blob, `invoice-${tx.id}.pdf`);
+      toast.success('Invoice PDF downloaded!');
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Failed to download invoice.');
+    }
+  };
+
+  const handleCancelTransaction = async (tx) => {
+    if (!window.confirm(`Cancel transaction for ${tx.crop_name} (₹${tx.amount.toLocaleString()})?${tx.status === 'completed' ? ' Paid amount will be refunded to the buyer wallet.' : ''}`)) {
+      return;
+    }
+    try {
+      const res = await paymentService.cancelTransaction(tx.id);
+      toast.success(
+        res.refunded
+          ? `Transaction cancelled & ₹${res.refunded_amount.toLocaleString()} refunded to wallet!`
+          : 'Transaction cancelled.'
+      );
+      loadTransactions();
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Failed to cancel transaction.');
+    }
+  };
+
+  const handleExportReport = async () => {
+    setExporting(true);
+    try {
+      const params = { format: reportFormat };
+      if (statusFilter !== 'all') params.status = statusFilter;
+      if (cropFilter.trim()) params.crop_name = cropFilter.trim();
+      if (dateFrom) params.date_from = dateFrom;
+      if (dateTo) params.date_to = dateTo;
+      const blob = await paymentService.downloadReport(params);
+      triggerBlobDownload(blob, `agriconnect-transactions-report.${reportFormat}`);
+      toast.success(`Transaction report (${reportFormat.toUpperCase()}) downloaded!`);
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Failed to export transaction report.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <SidebarLayout>
       <div className="space-y-6">
-        <div className="flex items-center gap-2">
-          <Receipt className="w-6 h-6 text-agri-600" />
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-            Transactions & Digital Receipts
-          </h1>
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-2">
+            <Receipt className="w-6 h-6 text-agri-600" />
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+              Transactions & Automated Invoices
+            </h1>
+          </div>
+        </div>
+
+        {/* Automated Transaction Report Toolbar */}
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-agri-100 dark:border-slate-800 p-4 shadow-sm">
+          <div className="flex flex-wrap items-end gap-3">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-500 mb-1">Format</label>
+              <select
+                value={reportFormat}
+                onChange={(e) => setReportFormat(e.target.value)}
+                className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold"
+              >
+                <option value="pdf">PDF Report</option>
+                <option value="csv">CSV Spreadsheet</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-500 mb-1">Status</label>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold"
+              >
+                <option value="all">All Statuses</option>
+                <option value="completed">Completed</option>
+                <option value="pending">Pending</option>
+                <option value="refunded">Refunded</option>
+              </select>
+            </div>
+
+            <div className="flex-1 min-w-[140px]">
+              <label className="block text-[11px] font-semibold text-slate-500 mb-1">Crop Filter</label>
+              <input
+                value={cropFilter}
+                onChange={(e) => setCropFilter(e.target.value)}
+                placeholder="e.g. Tomato"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 text-xs"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-500 mb-1">From</label>
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 text-xs"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-500 mb-1">To</label>
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 text-xs"
+              />
+            </div>
+
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={handleExportReport}
+              className="px-4 py-2 rounded-xl agri-gradient text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+            >
+              {reportFormat === 'csv' ? (
+                <FileSpreadsheet className="w-4 h-4" />
+              ) : (
+                <FileDown className="w-4 h-4" />
+              )}
+              {exporting ? 'Generating...' : 'Export Report'}
+            </button>
+          </div>
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-agri-100 dark:border-slate-800 p-6 shadow-sm">
@@ -113,26 +252,45 @@ export default function TransactionsPage() {
                     <div className="text-xl font-extrabold text-agri-700 dark:text-agri-400">
                       ₹{tx.amount.toLocaleString()}
                     </div>
-                    {tx.status !== 'completed' && user?.role === 'buyer' ? (
-                      <div className="flex gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {tx.status !== 'completed' && user?.role === 'buyer' ? (
+                        <>
+                          <button
+                            onClick={() => handleRazorpay(tx)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold"
+                          >
+                            <CreditCard className="w-3.5 h-3.5" /> Razorpay
+                          </button>
+                          <button
+                            onClick={() => handleWallet(tx)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-agri-600 text-white text-xs font-semibold"
+                          >
+                            <Wallet className="w-3.5 h-3.5" /> Wallet
+                          </button>
+                        </>
+                      ) : tx.status === 'completed' ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-green-700">
+                          <CheckCircle2 className="w-4 h-4" /> Settled ({tx.payment_method})
+                        </span>
+                      ) : null}
+
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadInvoice(tx)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold"
+                      >
+                        <FileDown className="w-3.5 h-3.5" /> Invoice PDF
+                      </button>
+                      {(tx.status === 'pending' || tx.status === 'completed') && (
                         <button
-                          onClick={() => handleRazorpay(tx)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold"
+                          type="button"
+                          onClick={() => handleCancelTransaction(tx)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-300 text-red-700 hover:bg-red-50 text-xs font-semibold"
                         >
-                          <CreditCard className="w-3.5 h-3.5" /> Razorpay
+                          {tx.status === 'completed' ? 'Cancel & Refund' : 'Cancel'}
                         </button>
-                        <button
-                          onClick={() => handleWallet(tx)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-agri-600 text-white text-xs font-semibold"
-                        >
-                          <Wallet className="w-3.5 h-3.5" /> Wallet
-                        </button>
-                      </div>
-                    ) : tx.status === 'completed' ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-green-700">
-                        <CheckCircle2 className="w-4 h-4" /> Settled ({tx.payment_method})
-                      </span>
-                    ) : null}
+                      )}
+                    </div>
                   </div>
                 </div>
               ))}
